@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  STAFF
+}
+
+enum PaymentType {
+  LANGSUNG
+  BULANAN
+}
+
+enum Unit {
+  KG
+  PCS
+}
+
+enum OrderStatus {
+  DITERIMA
+  DICUCI
+  DISETRIKA
+  SELESAI
+  DIAMBIL
+  DIANTAR
+}
+
+enum PaymentStatus {
+  BELUM_LUNAS
+  LUNAS
+}
+
+enum HandoverMethod {
+  AMBIL
+  ANTAR
+}
+
+enum PaymentKind {
+  SERAH_TERIMA
+  TAGIHAN_BULANAN
+}
+
+enum LogAction {
+  DIBUAT
+  DIUBAH
+  STATUS_MAJU
+  DISERAHKAN
+  DILUNASI
+  DIHAPUS
+}
+
+model User {
+  id               Int        @id @default(autoincrement())
+  username         String     @unique
+  passwordHash     String
+  name             String
+  role             Role
+  active           Boolean    @default(true)
+  createdAt        DateTime   @default(now())
+  ordersCreated    Order[]
+  paymentsReceived Payment[]
+  logs             OrderLog[]
+}
+
+model Customer {
+  id          Int         @id @default(autoincrement())
+  name        String
+  phone       String      @unique // dinormalisasi: 628xxxxxxxx
+  address     String?
+  paymentType PaymentType @default(LANGSUNG)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  orders      Order[]
+  payments    Payment[]
+
+  @@index([name])
+}
+
+model Service {
+  id        Int         @id @default(autoincrement())
+  name      String      @unique
+  unit      Unit
+  price     Int // rupiah per unit
+  needsWash Boolean
+  needsIron Boolean
+  active    Boolean     @default(true)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  items     OrderItem[]
+}
+
+model Order {
+  id              Int            @id @default(autoincrement())
+  trackingToken   String         @unique
+  customer        Customer       @relation(fields: [customerId], references: [id])
+  customerId      Int
+  status          OrderStatus    @default(DITERIMA)
+  paymentStatus   PaymentStatus  @default(BELUM_LUNAS)
+  handoverMethod  HandoverMethod
+  needsWash       Boolean
+  needsIron       Boolean
+  total           Int
+  estimatedDoneAt DateTime
+  handedOverAt    DateTime?
+  payment         Payment?       @relation(fields: [paymentId], references: [id])
+  paymentId       Int?
+  createdBy       User           @relation(fields: [createdById], references: [id])
+  createdById     Int
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  items           OrderItem[]
+  logs            OrderLog[]
+
+  @@index([status])
+  @@index([customerId, paymentStatus])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id          Int     @id @default(autoincrement())
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId     Int
+  service     Service @relation(fields: [serviceId], references: [id])
+  serviceId   Int
+  serviceName String // snapshot
+  unit        Unit // snapshot
+  unitPrice   Int // snapshot, rupiah
+  quantity    Decimal @db.Decimal(6, 2)
+  subtotal    Int
+
+  @@unique([orderId, serviceId])
+}
+
+model Payment {
+  id           Int         @id @default(autoincrement())
+  customer     Customer    @relation(fields: [customerId], references: [id])
+  customerId   Int
+  kind         PaymentKind
+  amount       Int
+  period       String? // "YYYY-MM", hanya untuk TAGIHAN_BULANAN
+  receivedBy   User        @relation(fields: [receivedById], references: [id])
+  receivedById Int
+  createdAt    DateTime    @default(now())
+  orders       Order[]
+
+  @@index([createdAt])
+}
+
+model OrderLog {
+  id         Int          @id @default(autoincrement())
+  order      Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  orderId    Int?
+  orderRef   Int // nomor nota; tetap ada walau nota dihapus
+  user       User         @relation(fields: [userId], references: [id])
+  userId     Int
+  action     LogAction
+  fromStatus OrderStatus?
+  toStatus   OrderStatus?
+  detail     String?
+  createdAt  DateTime     @default(now())
+
+  @@index([orderId])
+}
