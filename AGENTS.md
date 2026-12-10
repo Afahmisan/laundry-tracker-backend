@@ -1,4 +1,4 @@
-﻿# Agent context
+# Agent context
 
 Full project context, business rules and the API contract live in the team hub repo:
 https://github.com/Afahmisan/laundry-tracker (read `AGENTS.md` and `docs/` there).
