@@ -1,4 +1,4 @@
-# Phase 2 — Product Requirements (PRD): Laundry Tracker
+# Phase 2: Product Requirements (PRD): Laundry Tracker
 
 **Status:** v0.1 · **Tanggal:** 2026-12-10 · **Demo:** Senin 14 Des 2026, 13.00 (localhost) · **Deploy:** Opsi A (VPS + domain `.my.id` + Neon), setelah alur inti stabil
 **Rujukan:** Masalah, persona, stakeholder, dan risiko ada di [01-product-discovery.md](01-product-discovery.md). Bagian tersebut tidak diulang di sini.
@@ -35,14 +35,14 @@ Karena aplikasi akan di-deploy, login wajib (lihat Phase 1, K6).
 
 | Kemampuan | Staf | Pemilik | Publik (token) |
 |---|:-:|:-:|:-:|
-| Daftar/cari/ubah pelanggan | ✅ | ✅ | — |
-| Kelola layanan dan harga | ❌ | ✅ | — |
-| Buat nota, ubah isi nota (selama *Diterima*) | ✅ | ✅ | — |
-| Majukan status, serah terima + lunasi (pelanggan LANGSUNG) | ✅ | ✅ | — |
-| Lunasi tagihan bulanan | ❌ | ✅ | — |
-| Hapus nota salah input (selama *Diterima*) | ❌ | ✅ | — |
-| Dashboard dan daftar tagihan | Ringkas (tanpa uang) [ASUMSI] | ✅ penuh | — |
-| Lihat nota digital/status via token | — | — | ✅ |
+| Daftar/cari/ubah pelanggan | ✅ | ✅ | - |
+| Kelola layanan dan harga | ❌ | ✅ | - |
+| Buat nota, ubah isi nota (selama *Diterima*) | ✅ | ✅ | - |
+| Majukan status, serah terima + lunasi (pelanggan LANGSUNG) | ✅ | ✅ | - |
+| Lunasi tagihan bulanan | ❌ | ✅ | - |
+| Hapus nota salah input (selama *Diterima*) | ❌ | ✅ | - |
+| Dashboard dan daftar tagihan | Ringkas (tanpa uang) [ASUMSI] | ✅ penuh | - |
+| Lihat nota digital/status via token | - | - | ✅ |
 
 [ASUMSI] Pemilik saja yang boleh menghapus nota, mengubah harga, dan melunasi tagihan bulanan, karena ketiganya menyangkut uang.
 
@@ -90,12 +90,12 @@ Validasi: setiap layanan harus `needsWash` atau `needsIron` (minimal salah satu 
 
 | Dari | Ke | Syarat | Aksi |
 |---|---|---|---|
-| — | `DITERIMA` | Nota dibuat dengan ≥1 item | Buat nota |
+| - | `DITERIMA` | Nota dibuat dengan ≥1 item | Buat nota |
 | `DITERIMA` | `DICUCI` | Ada item `needsWash` | Lanjut tahap |
 | `DITERIMA` | `DISETRIKA` | **Tidak ada** item `needsWash` | Lanjut tahap (cabang 1) |
 | `DICUCI` | `DISETRIKA` | Ada item `needsIron` | Lanjut tahap |
 | `DICUCI` | `SELESAI` | **Tidak ada** item `needsIron` | Lanjut tahap (cabang 2) |
-| `DISETRIKA` | `SELESAI` | — | Lanjut tahap |
+| `DISETRIKA` | `SELESAI` | - | Lanjut tahap |
 | `SELESAI` | `DIAMBIL` | `handoverMethod = AMBIL` | Serah terima (cabang 3) |
 | `SELESAI` | `DIANTAR` | `handoverMethod = ANTAR` | Serah terima (cabang 3) |
 
@@ -110,14 +110,14 @@ Validasi: setiap layanan harus `needsWash` atau `needsIron` (minimal salah satu 
 | **BR-03** | Harga satuan dan subtotal **dihitung server** dari harga `Service` yang tersimpan, lalu disalin ke `OrderItem` (snapshot). Perubahan harga tidak memengaruhi nota lama. | Periksa berdasarkan data tersimpan | REKOMENDASI |
 | **BR-04** | Serah terima hanya boleh jika status = `SELESAI`. | Batasi perpindahan status | FAKTA |
 | **BR-05** | Pelanggan `LANGSUNG`: serah terima **sekaligus** melunasi nota. Status final, `paymentStatus = LUNAS`, record `Payment` (jumlah = total tersimpan), dan log dibuat dalam **satu transaksi DB**. Jika salah satu gagal, semuanya batal. Cucian tidak pernah diserahkan dalam keadaan belum lunas. | Transaksi + batas | FAKTA (aturan) / REKOMENDASI (mekanisme) |
-| **BR-06** | Pelanggan `BULANAN`: serah terima tidak melunasi. Nota **selalu** tetap `BELUM_LUNAS` dan masuk tagihan bulanan. Tidak ada opsi bayar tunai per nota. | — | FAKTA |
+| **BR-06** | Pelanggan `BULANAN`: serah terima tidak melunasi. Nota **selalu** tetap `BELUM_LUNAS` dan masuk tagihan bulanan. Tidak ada opsi bayar tunai per nota. | - | FAKTA |
 | **BR-07** | Pelunasan bulanan oleh pemilik. Layar tagihan menampilkan semua nota BELUM_LUNAS milik pelanggan pada periode itu, **semuanya tercentang secara default** (lunasi sekaligus). Pemilik boleh menghapus centang beberapa nota (pembayaran sebagian nota). Request mengirim `orderIds`. Server memvalidasi **setiap** nota: milik pelanggan tersebut, pelanggan BULANAN, status final (sudah diserahkan), BELUM_LUNAS. Jika ada satu saja yang tidak valid, seluruh request ditolak `409`. Jika valid, dalam **satu transaksi**: semua nota → LUNAS, satu `Payment` (jumlah = Σ total tersimpan, bukan nilai dari client), dan log per nota. Pelunasan ulang ditolak karena nota sudah LUNAS. | Transaksi + cegah ganda + batas data tersimpan | FAKTA (cara bayar) / REKOMENDASI (mekanisme) |
 | **BR-08** | Isi nota (item, berat, metode serah) hanya boleh diubah selama status `DITERIMA`. Setelahnya ditolak `409`. Metode serah boleh diubah sampai sebelum serah terima. | Cegah tindakan bertentangan | ASUMSI |
 | **BR-09** | Nota hanya boleh dihapus selama `DITERIMA` (salah input), dan hanya oleh pemilik. | Cegah tindakan bertentangan | ASUMSI |
 | **BR-10** | Nota `LUNAS` tidak bisa dilunasi lagi. Nota final tidak bisa diubah statusnya. | Cegah tindakan ganda | REKOMENDASI |
 | **BR-11** | Tagihan bulanan **lewat tempo** jika hari ini > jatuh tempo periode dan masih ada nota BELUM_LUNAS. Pelanggan tetap dilayani dan hanya diingatkan lewat WA. | Batas berbasis data tersimpan (tanggal) | FAKTA (perlakuan) / ASUMSI (tanggal jatuh tempo: tgl 10 bulan berikutnya) |
 | **BR-12** | `ANTAR` hanya boleh dipilih jika pelanggan punya alamat tersimpan. | Periksa data tersimpan | REKOMENDASI |
-| **BR-13** | Estimasi selesai = tanggal masuk + 3 hari, dihitung saat nota dibuat. | — | ASUMSI (narasumber: 2–3 hari) |
+| **BR-13** | Estimasi selesai = tanggal masuk + 3 hari, dihitung saat nota dibuat. | - | ASUMSI (narasumber: 2–3 hari) |
 | **BR-14** | Token tracking: string acak ≥ 10 karakter, unik, dibuat server. Halaman publik **tidak menampilkan** alamat dan nomor WA. | Keamanan | REKOMENDASI |
 | **BR-15** | Setiap perubahan status, pelunasan, perubahan isi nota, dan penghapusan dicatat di `OrderLog` (user, waktu, aksi, nilai lama → baru). | Log | REKOMENDASI |
 

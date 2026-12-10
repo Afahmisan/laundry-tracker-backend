@@ -1,4 +1,4 @@
-# Phase 4 — System Design: Laundry Tracker
+# Phase 4: System Design: Laundry Tracker
 
 **Status:** v0.1 · **Tanggal:** 2026-12-10
 **Rujukan:** BR-xx, FR-xx, dan US-xx ada di [02-product-requirements.md](02-product-requirements.md). Alur dan kasus error ada di [03-business-process.md](03-business-process.md).
@@ -458,11 +458,11 @@ Pada 5.2 dan 5.3, **Payment dibuat sebelum** update bersyarat. Jika update gagal
 | Method & path | Akses | Body / query | Respons |
 |---|---|---|---|
 | `POST /auth/login` | publik | `{ username, password }` | `200 { user }` + set cookie · `401 INVALID_CREDENTIALS` |
-| `POST /auth/logout` | login | — | `204` + hapus cookie |
-| `GET /auth/me` | login | — | `200 { user: { id, name, role } }` · `401` |
+| `POST /auth/logout` | login | - | `204` + hapus cookie |
+| `GET /auth/me` | login | - | `200 { user: { id, name, role } }` · `401` |
 
 ### 6.2 Options (sumber dropdown, wajib brief)
-| `GET /options` | login | — | `{ orderStatuses:[{value,label}], paymentStatuses, paymentTypes, handoverMethods, units }` (label Bahasa Indonesia) |
+| `GET /options` | login | - | `{ orderStatuses:[{value,label}], paymentStatuses, paymentTypes, handoverMethods, units }` (label Bahasa Indonesia) |
 |---|---|---|---|
 
 Layanan untuk dropdown diambil dari `GET /services?active=true`. Pelanggan diambil dari `GET /customers?q=`.
@@ -472,9 +472,9 @@ Layanan untuk dropdown diambil dari `GET /services?active=true`. Pelanggan diamb
 |---|---|---|---|
 | `GET /customers` | login | `q` (nama/no. WA), `paymentType`, `page`, `pageSize` | Untuk pencarian saat membuat nota dan halaman daftar |
 | `POST /customers` | login | `{ name*, phone*, address?, paymentType? }` | Nomor dinormalisasi `08…`/`+62…` → `62…`. Duplikat → `409 PHONE_TAKEN` (+ data pelanggan yang ada) |
-| `GET /customers/:id` | login | — | Termasuk ringkasan: jumlah nota, total belum lunas |
-| `PATCH /customers/:id` | login | sebagian field | — |
-| `DELETE /customers/:id` | OWNER | — | Ada nota → `409 HAS_ORDERS` |
+| `GET /customers/:id` | login | - | Termasuk ringkasan: jumlah nota, total belum lunas |
+| `PATCH /customers/:id` | login | sebagian field | - |
+| `DELETE /customers/:id` | OWNER | - | Ada nota → `409 HAS_ORDERS` |
 
 ### 6.4 Services
 | Method & path | Akses | Body / query | Catatan |
@@ -482,18 +482,18 @@ Layanan untuk dropdown diambil dari `GET /services?active=true`. Pelanggan diamb
 | `GET /services` | login | `active?`, `q?` | Tanpa pagination (jumlahnya sedikit) |
 | `POST /services` | OWNER | `{ name*, unit*, price*, needsWash*, needsIron* }` | Minimal satu penanda `true` → selain itu `400` |
 | `PATCH /services/:id` | OWNER | sebagian field, termasuk `active` | Tidak memengaruhi nota lama (snapshot) |
-| `DELETE /services/:id` | OWNER | — | Pernah dipakai → `409 SERVICE_IN_USE` ("nonaktifkan saja") |
+| `DELETE /services/:id` | OWNER | - | Pernah dipakai → `409 SERVICE_IN_USE` ("nonaktifkan saja") |
 
 ### 6.5 Orders (endpoint daftar utama)
 | Method & path | Akses | Body / query | Catatan |
 |---|---|---|---|
 | `GET /orders` | login | **Cari:** `q` (nomor nota / nama / no. WA) · **Filter:** `status`, `paymentStatus`, `handoverMethod`, `paymentType`, `dateFrom`, `dateTo`, `queue` · **Urut:** `sortBy` = `createdAt`\|`estimatedDoneAt`\|`total`, `sortOrder` = `asc`\|`desc` · **Pagination:** `page`, `pageSize` | `queue`: `WASH` (DITERIMA ∧ needsWash) · `IRON` (DICUCI ∧ needsIron, atau DITERIMA ∧ ¬needsWash) · `DELIVER` (SELESAI ∧ ANTAR) · `PICKUP` (SELESAI ∧ AMBIL). Tab antrean memakai `sortBy=createdAt&sortOrder=asc`. |
 | `POST /orders` | login | `{ customerId*, handoverMethod*, items*: [{ serviceId, quantity }] }` | Server menghitung harga, total, penanda, token, dan estimasi. `201` + nota. |
-| `GET /orders/:id` | login | — | Nota + item + pelanggan + log + `nextStatus` + `allowedActions` |
+| `GET /orders/:id` | login | - | Nota + item + pelanggan + log + `nextStatus` + `allowedActions` |
 | `PATCH /orders/:id` | login | `{ items?, handoverMethod? }` | `items` hanya saat DITERIMA. `handoverMethod` sampai SELESAI. ANTAR tanpa alamat → `400 ADDRESS_REQUIRED`. |
-| `DELETE /orders/:id` | OWNER | — | Hanya DITERIMA → selain itu `409 ORDER_LOCKED` |
+| `DELETE /orders/:id` | OWNER | - | Hanya DITERIMA → selain itu `409 ORDER_LOCKED` |
 | `POST /orders/:id/advance` | login | `{ fromStatus* }` | §5.1 → `200` + nota · `409 STATUS_CHANGED` / `INVALID_TRANSITION` |
-| `POST /orders/:id/handover` | login | — | §5.2 → `200` + nota · `409 NOT_READY` |
+| `POST /orders/:id/handover` | login | - | §5.2 → `200` + nota · `409 NOT_READY` |
 
 Contoh item di respons nota:
 ```json
@@ -535,7 +535,7 @@ Jatuh tempo periode `YYYY-MM` = tanggal 10 bulan berikutnya (WIB) [ASUMSI A5].
 - Frontend memanggil ulang setiap 30 detik, dan juga saat tab browser kembali aktif.
 
 ### 6.8 Public
-| `GET /public/orders/:token` | publik | — | `{ id, status, route, paymentStatus, handoverMethod, total, estimatedDoneAt, createdAt, items, customerName }` dengan nama **disamarkan** ("Ani W."). **Tanpa** alamat, nomor WA, dan log. `404` jika token salah. |
+| `GET /public/orders/:token` | publik | - | `{ id, status, route, paymentStatus, handoverMethod, total, estimatedDoneAt, createdAt, items, customerName }` dengan nama **disamarkan** ("Ani W."). **Tanpa** alamat, nomor WA, dan log. `404` jika token salah. |
 |---|---|---|---|
 
 ---

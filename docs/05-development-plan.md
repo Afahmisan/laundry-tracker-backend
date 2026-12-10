@@ -1,4 +1,4 @@
-# Phase 5 — Development Planning: Laundry Tracker
+# Phase 5: Development Planning: Laundry Tracker
 
 **Status:** v0.1 · **Tanggal:** 2026-12-10 (Kamis)
 **Rujukan:** FR/BR ada di [02-product-requirements.md](02-product-requirements.md). Kontrak API dan skema ada di [04-system-design.md](04-system-design.md).
@@ -41,7 +41,7 @@ Label: `be` (backend), `fe` (frontend), `must`/`should`/`could`. **Dep** = issue
 
 | # | Judul | Repo | Pemilik | Dep | Prioritas | Rujukan |
 |---|---|---|---|---|---|---|
-| 1 | Scaffold repo, skema Prisma, migrasi awal, seed | be+fe | PM | — | must | FR-23 · ✅ selesai |
+| 1 | Scaffold repo, skema Prisma, migrasi awal, seed | be+fe | PM | - | must | FR-23 · ✅ selesai |
 | 2 | Auth: login/logout/me + middleware peran | be | PM (fondasi di scaffold) | 1 | must | FR-22 · ✅ selesai |
 | 3 | Halaman login + RequireAuth + layout navigasi | fe | A2 | 1 | must | FR-22 · ✅ kerangka |
 | 4 | API pelanggan (CRUD + cari + pagination, normalisasi no. WA) | be | A3 | 2 | must | FR-01..03 |

@@ -1,4 +1,4 @@
-# Phase 3 — Business Process Modeling: Laundry Tracker
+# Phase 3: Business Process Modeling: Laundry Tracker
 
 **Status:** v0.1 · **Tanggal:** 2026-12-10
 **Rujukan:** aturan bisnis (BR-xx), FR, dan US ada di [02-product-requirements.md](02-product-requirements.md). Dokumen ini hanya memodelkan alurnya.
@@ -102,7 +102,7 @@ Pemilik **mewarisi semua use case staf** (generalisasi). Garis ke use case staf 
 |---|---|---|---|---|
 | Menitipkan | Datang, menyerahkan cucian | Staf mencatat nota | Mendapat nota kertas tulisan tangan | Menerima WA berisi rincian, total, estimasi, dan tautan |
 | Menunggu (2–3 hari) | Penasaran apakah cucian sudah selesai | Halaman `/t/:token` | Sungkan bertanya, takut dianggap tidak sabar | Membuka tautan dan melihat langkah status |
-| Selesai | — | Staf menekan "Kirim WA: cucian selesai" | Tidak tahu, atau harus bertanya | Mendapat WA |
+| Selesai | - | Staf menekan "Kirim WA: cucian selesai" | Tidak tahu, atau harus bertanya | Mendapat WA |
 | Mengambil / diantar | Membayar (LANGSUNG) | Serah terima + lunas | Bisa ada salah paham soal berat/harga | Total sama dengan yang tertera di nota digital |
 
 ### 3.2 Hari kerja staf (mengikuti jadwal nyata laundry)
@@ -153,7 +153,7 @@ flowchart TD
     A([POST lanjut tahap<br/>orderId, fromStatus]) --> B{Login & nota ada?}
     B -- Tidak --> X1[401 / 404]
     B -- Ya --> C{status DB == fromStatus?}
-    C -- Tidak --> X2[409 Status sudah berubah<br/>— ketuk ganda / HP lain]
+    C -- Tidak --> X2[409 Status sudah berubah<br/>ketuk ganda / HP lain]
     C -- Ya --> D{Status sekarang}
     D -- DITERIMA --> E{Ada item needsWash?}
     E -- Ya --> S1[next = DICUCI]
@@ -178,7 +178,7 @@ flowchart TD
     C -- Batal --> Z([Tidak ada perubahan])
     C -- Ya --> D[POST serah terima, fromStatus = SELESAI]
     D --> E{status DB == SELESAI?}
-    E -- Tidak --> X1[409 — belum selesai / sudah diserahkan]
+    E -- Tidak --> X1[409: belum selesai / sudah diserahkan]
     E -- Ya --> F[BEGIN TRANSACTION]
     F --> G[status → DIAMBIL atau DIANTAR<br/>sesuai metode serah]
     G --> H{Tipe bayar pelanggan}
@@ -245,10 +245,10 @@ flowchart TD
 | E7 | Pelunasan berisi nota yang tidak valid | Validasi dalam transaksi | `409` + daftar nota | "Nota #123 sudah lunas" | **Rollback semua** |
 | E8 | Gagal di tengah transaksi (DB error) | Exception Prisma | `500` | "Gagal menyimpan, coba lagi. Data aman, tidak ada yang berubah." | **Rollback semua** |
 | E9 | ANTAR tanpa alamat | Data pelanggan | `400` | "Isi alamat pelanggan dulu untuk diantar" | Tidak berubah |
-| E10 | Belum login / sesi habis | Middleware auth | `401` | Diarahkan ke halaman login | — |
-| E11 | Staf membuka fitur pemilik | Middleware peran | `403` | "Hanya pemilik yang bisa melakukan ini" | — |
-| E12 | Token salah | Tidak ditemukan | `404` | "Nota tidak ditemukan. Periksa kembali tautan dari WA." | — |
-| E13 | Koneksi terputus | `fetch` gagal | — | "Tidak ada koneksi. Coba lagi." + tombol Coba lagi | — |
+| E10 | Belum login / sesi habis | Middleware auth | `401` | Diarahkan ke halaman login | - |
+| E11 | Staf membuka fitur pemilik | Middleware peran | `403` | "Hanya pemilik yang bisa melakukan ini" | - |
+| E12 | Token salah | Tidak ditemukan | `404` | "Nota tidak ditemukan. Periksa kembali tautan dari WA." | - |
+| E13 | Koneksi terputus | `fetch` gagal | - | "Tidak ada koneksi. Coba lagi." + tombol Coba lagi | - |
 | E14 | Layanan dinonaktifkan saat formulir terbuka | Validasi server | `400` | "Layanan sudah tidak tersedia, pilih yang lain" | Tidak berubah |
 
 **Prinsip:** Setiap penolakan `409`/`400` **tidak mengubah data apa pun**. Setiap aksi multi-record berjalan di dalam satu transaksi sehingga tidak pernah tersimpan setengah jadi. Inilah yang dibuktikan pada skenario uji negatif.

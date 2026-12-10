@@ -1,6 +1,4 @@
-// Seed production (FR-23): akun awal + daftar layanan asli.
-// Idempoten: aman dijalankan ulang (upsert berdasarkan field unik).
-// Harga = harga pasar [ASUMSI], bisa diubah pemilik lewat menu Layanan.
+// Seed production (FR-23), aman dijalankan ulang. Harga = harga pasar [ASUMSI].
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';

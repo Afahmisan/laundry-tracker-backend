@@ -1,4 +1,4 @@
-# Laundry Tracker — Backend
+# Laundry Tracker, Backend
 
 Aplikasi pencatatan dan pelacakan laundry. Proyek Akhir Pemrograman Web, Departemen Teknologi Informasi ITS.
 

@@ -1,4 +1,4 @@
-# Phase 1 — Product Discovery: Laundry Management System
+# Phase 1: Product Discovery: Laundry Management System
 
 **Status:** v0.2, sebagian besar ambiguitas sudah terjawab, sisa pertanyaan di bagian 11 · **Tanggal:** 2026-12-10 (Kamis)
 **Demo:** Senin, 14 Desember 2026, 13.00 (localhost) · **Tim:** 3 orang (anggota ke-4 keluar)
@@ -99,7 +99,7 @@ Pelanggan tidak tahu cuciannya sudah sampai tahap mana. Mereka **malu bertanya k
 | Staf | Daftar kerja jelas, input mudah | Tinggi (pengguna harian) | HP |
 | Pemilik (orang tua PM) | Tagihan terbayar, operasional terpantau | Tinggi (penentu aturan) | HP / PC |
 | Dosen / asisten | Rubrik terpenuhi, setiap anggota paham kode | **Penentu nilai** | Demo, README, bukti uji |
-| Tim (3 orang) | Selesai sebelum Senin 13.00 | — | — |
+| Tim (3 orang) | Selesai sebelum Senin 13.00 | - | - |
 
 ---
 
@@ -154,8 +154,8 @@ Diterima ──(ada item perlu cuci?)──ya──► Dicuci ──(ada item pe
 |---|---|---|---|
 | K1 | Notifikasi WA otomatis | API resmi butuh verifikasi Meta dan berbayar. Library tidak resmi melanggar ToS, nomor bisa diblokir, dan tidak stabil saat demo. | Tombol **"Kirim WA"** membuka `wa.me/<nomor>?text=<pesan terisi>`, lalu staf menekan kirim. Muncul saat nota dibuat, saat status *Selesai*, dan pada daftar tunggakan. |
 | K2 | **Nota PDF dikirim lewat WA** | `wa.me` **tidak bisa melampirkan file**. Melampirkan PDF butuh API WA. | **Tautan tracking = nota digital.** Halaman yang sama menampilkan rincian item, berat, harga, total, status bayar, estimasi selesai, dan status cucian, ditambah tombol **"Simpan PDF"** (fitur cetak browser, tanpa library). Satu tautan menyelesaikan M1, M2, dan M5 sekaligus. |
-| K3 | Pengguna lulusan SD dan *boomer* | — | Mobile-first, satu tugas per layar, tombol besar, bahasa sehari-hari, warna per status, konfirmasi sebelum aksi yang tidak bisa dibatalkan |
-| K4 | Daftar kerja hari ini | — | Tiga tab antrean: **Cuci** (status *Diterima* yang perlu cuci), **Setrika**, dan **Antar** (*Selesai* + diantar). Diurutkan dari yang paling lama masuk. |
+| K3 | Pengguna lulusan SD dan *boomer* | - | Mobile-first, satu tugas per layar, tombol besar, bahasa sehari-hari, warna per status, konfirmasi sebelum aksi yang tidak bisa dibatalkan |
+| K4 | Daftar kerja hari ini | - | Tiga tab antrean: **Cuci** (status *Diterima* yang perlu cuci), **Setrika**, dan **Antar** (*Selesai* + diantar). Diurutkan dari yang paling lama masuk. |
 | K5 | Token tracking | Token berurutan bisa ditebak dan membocorkan nama serta alamat pelanggan lain | Token acak yang tidak bisa ditebak. Halaman publik **tidak menampilkan alamat atau nomor WA**. |
 
 | K6 | **Deploy untuk dipakai nyata oleh pemilik** (VPS + domain, budget Rp100–200 ribu untuk 3 bulan) [FAKTA] | Brief mewajibkan demo di **localhost**. Deploy berarti data pelanggan asli (nama, alamat, nomor WA) ada di internet. | Demo Senin tetap di localhost. Deploy dilakukan **setelah alur inti stabil** (target Minggu malam, atau setelah demo). Akibatnya **login naik ke Must**, dan HTTPS, backup DB, serta password tidak boleh di-hardcode. |
