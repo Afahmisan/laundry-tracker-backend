@@ -13,19 +13,19 @@ Pelanggan laundry tidak tahu cucian mereka sudah sampai tahap mana, dan sering s
 
 Aplikasi ini memberi setiap nota **tautan tracking unik** yang dikirim lewat WhatsApp dan sekaligus berfungsi sebagai nota digital. Staf memajukan status dengan satu ketukan, dan pemilik memantau antrean, pembayaran, serta tagihan bulanan dari dashboard.
 
-Analisis lengkap ada di [`docs/`](docs/):
+Analisis lengkap ada di [`docs/` di repo laundry-tracker](https://github.com/Afahmisan/laundry-tracker/tree/main/docs):
 
 | Dokumen | Isi |
 |---|---|
-| [01-product-discovery](docs/01-product-discovery.md) | Masalah, persona, risiko |
-| [02-product-requirements](docs/02-product-requirements.md) | PRD, aturan bisnis (BR), kebutuhan fungsional (FR) |
-| [03-business-process](docs/03-business-process.md) | Diagram status, use case, activity diagram, kasus error |
-| [04-system-design](docs/04-system-design.md) | Arsitektur, ERD, skema, transaksi, spesifikasi API |
-| [05-development-plan](docs/05-development-plan.md) | Pembagian tugas, issues, jadwal, strategi uji |
+| [01-product-discovery](https://github.com/Afahmisan/laundry-tracker/blob/main/docs/01-product-discovery.md) | Masalah, persona, risiko |
+| [02-product-requirements](https://github.com/Afahmisan/laundry-tracker/blob/main/docs/02-product-requirements.md) | PRD, aturan bisnis (BR), kebutuhan fungsional (FR) |
+| [03-business-process](https://github.com/Afahmisan/laundry-tracker/blob/main/docs/03-business-process.md) | Diagram status, use case, activity diagram, kasus error |
+| [04-system-design](https://github.com/Afahmisan/laundry-tracker/blob/main/docs/04-system-design.md) | Arsitektur, ERD, skema, transaksi, spesifikasi API |
+| [05-development-plan](https://github.com/Afahmisan/laundry-tracker/blob/main/docs/05-development-plan.md) | Pembagian tugas, issues, jadwal, strategi uji |
 
 ## ERD
 
-Lihat [docs/04-system-design.md §2](docs/04-system-design.md). Ringkasnya ada 7 tabel:
+Lihat [docs/04-system-design.md §2](https://github.com/Afahmisan/laundry-tracker/blob/main/docs/04-system-design.md). Ringkasnya ada 7 tabel:
 - **Order → OrderItem:** relasi induk–detail.
 - **Order ↔ Service melalui OrderItem:** relasi many-to-many dengan tabel penghubung.
 - **OrderLog:** log yang ditulis dalam transaksi yang sama dengan perubahan datanya.
@@ -84,4 +84,4 @@ _TODO_
 
 ## Bukti Pengujian
 
-_TODO:_ Naskah uji ada di [docs/05-development-plan.md §7.1](docs/05-development-plan.md).
+_TODO:_ Naskah uji ada di [docs/05-development-plan.md §7.1](https://github.com/Afahmisan/laundry-tracker/blob/main/docs/05-development-plan.md).
