@@ -8,6 +8,7 @@ import ordersRoutes from './routes/orders.routes.js';
 import billingRoutes from './routes/billing.routes.js';
 import publicRoutes from './routes/public.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
+import usersRoutes from './routes/users.routes.js';
 import { errorHandler } from './middleware/error-handler.js';
 
 export const app = express();
@@ -28,6 +29,7 @@ api.use('/orders', ordersRoutes);
 api.use('/billing', billingRoutes);
 api.use('/public', publicRoutes);
 api.use('/dashboard', dashboardRoutes);
+api.use('/users', usersRoutes);
 // Tambahkan router lain di sini: customers, services, orders, payments, billing, dashboard, public, users.
 
 api.use((req, res) => {
