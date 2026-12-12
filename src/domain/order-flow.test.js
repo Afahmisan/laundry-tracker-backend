@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextStatus, routeOf, handoverTarget, isFinal, flagsFromServices } from './order-flow.js';
+import {
+  nextStatus,
+  routeOf,
+  handoverTarget,
+  isFinal,
+  flagsFromServices,
+  allowedActions,
+} from './order-flow.js';
 
 const walk = (flags) => {
   const path = [];
@@ -48,4 +55,23 @@ test('nota campuran: penanda = gabungan layanan', () => {
     { needsWash: true, needsIron: false }, // sepatu
   ]);
   assert.deepEqual(flags, { needsWash: true, needsIron: true });
+});
+
+test('allowedActions mengikuti status dan peran pengguna', () => {
+  assert.deepEqual(allowedActions({ status: 'DITERIMA' }, 'OWNER'), [
+    'ADVANCE',
+    'EDIT_ITEMS',
+    'CHANGE_HANDOVER',
+    'DELETE',
+  ]);
+  assert.deepEqual(allowedActions({ status: 'DITERIMA' }, 'STAFF'), [
+    'ADVANCE',
+    'EDIT_ITEMS',
+    'CHANGE_HANDOVER',
+  ]);
+  assert.deepEqual(allowedActions({ status: 'DICUCI' }, 'STAFF'), ['ADVANCE', 'CHANGE_HANDOVER']);
+  assert.deepEqual(allowedActions({ status: 'DISETRIKA' }, 'OWNER'), ['ADVANCE', 'CHANGE_HANDOVER']);
+  assert.deepEqual(allowedActions({ status: 'SELESAI' }, 'STAFF'), ['HANDOVER', 'CHANGE_HANDOVER']);
+  assert.deepEqual(allowedActions({ status: 'DIAMBIL' }, 'OWNER'), []);
+  assert.deepEqual(allowedActions({ status: 'DIANTAR' }, 'STAFF'), []);
 });

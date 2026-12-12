@@ -1,8 +1,13 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import authRoutes from './routes/auth.routes.js';
-import dashboardRoutes from './routes/dashboard.routes.js';
 import optionsRoutes from './routes/options.routes.js';
+import customersRoutes from './routes/customers.routes.js';
+import servicesRoutes from './routes/services.routes.js';
+import ordersRoutes from './routes/orders.routes.js';
+import billingRoutes from './routes/billing.routes.js';
+import publicRoutes from './routes/public.routes.js';
+import dashboardRoutes from './routes/dashboard.routes.js';
 import { errorHandler } from './middleware/error-handler.js';
 
 export const app = express();
@@ -17,6 +22,11 @@ const api = express.Router();
 api.get('/health', (req, res) => res.json({ ok: true }));
 api.use('/auth', authRoutes);
 api.use('/options', optionsRoutes);
+api.use('/customers', customersRoutes);
+api.use('/services', servicesRoutes);
+api.use('/orders', ordersRoutes);
+api.use('/billing', billingRoutes);
+api.use('/public', publicRoutes);
 api.use('/dashboard', dashboardRoutes);
 // Tambahkan router lain di sini: customers, services, orders, payments, billing, dashboard, public, users.
 
