@@ -1,12 +1,17 @@
+import { randomBytes } from 'node:crypto';
 import { prisma } from '../lib/prisma.js';
-import { allowedActions, nextStatus } from '../domain/order-flow.js';
+import { badRequest, conflict, notFound } from '../lib/errors.js';
+import { addDays, startOfYMDWIB } from '../lib/time.js';
+import {
+  allowedActions,
+  handoverTarget,
+  isFinal,
+  nextStatus,
+  routeOf,
+} from '../domain/order-flow.js';
+import { priceItems } from '../domain/pricing.js';
 
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-
-function startOfYMDWIB(ymd, addDays = 0) {
-  const [y, m, d] = ymd.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + addDays) - WIB_OFFSET_MS);
-}
+const ESTIMATE_DAYS = 3; // BR-13
 
 function phoneSearchTerms(q) {
   if (q.trim().startsWith('#')) return [];
@@ -51,9 +56,234 @@ function serializeOrder(order, userRole) {
       ...item,
       quantity: Number(item.quantity),
     })),
+    route: routeOf(order),
     nextStatus: nextStatus(order),
     allowedActions: allowedActions(order, userRole),
   };
+}
+
+// Isi lengkap untuk halaman detail nota.
+const DETAIL_INCLUDE = {
+  customer: {
+    select: { id: true, name: true, phone: true, address: true, paymentType: true },
+  },
+  items: { orderBy: { id: 'asc' } },
+  logs: {
+    orderBy: { createdAt: 'asc' },
+    include: { user: { select: { id: true, name: true } } },
+  },
+  createdBy: { select: { id: true, name: true } },
+};
+
+async function loadOrder(client, id, userRole) {
+  const order = await client.order.findUnique({ where: { id }, include: DETAIL_INCLUDE });
+  if (!order) throw notFound('Nota tidak ditemukan');
+  return serializeOrder(order, userRole);
+}
+
+// BR-03: harga dari DB, bukan dari client.
+async function buildItems(tx, items) {
+  const services = await tx.service.findMany({
+    where: { id: { in: items.map((i) => i.serviceId) } },
+  });
+  const priced = priceItems(items, services);
+  if (priced.errors) {
+    throw badRequest('VALIDATION_ERROR', 'Data belum benar', { fields: priced.errors });
+  }
+  return priced;
+}
+
+// BR-12: ANTAR hanya jika pelanggan punya alamat.
+function assertCanDeliver(customer, handoverMethod) {
+  if (handoverMethod === 'ANTAR' && !customer.address?.trim()) {
+    throw badRequest('ADDRESS_REQUIRED', 'Pelanggan belum punya alamat, tidak bisa diantar', {
+      fields: { handoverMethod: 'Isi alamat pelanggan dulu untuk memilih diantar' },
+    });
+  }
+}
+
+export async function getOrder(id, userRole) {
+  return loadOrder(prisma, id, userRole);
+}
+
+export async function createOrder({ customerId, handoverMethod, items }, user) {
+  return prisma.$transaction(async (tx) => {
+    const customer = await tx.customer.findUnique({ where: { id: customerId } });
+    if (!customer) {
+      throw badRequest('VALIDATION_ERROR', 'Data belum benar', {
+        fields: { customerId: 'Pelanggan tidak ditemukan' },
+      });
+    }
+    assertCanDeliver(customer, handoverMethod);
+    const priced = await buildItems(tx, items);
+
+    const order = await tx.order.create({
+      data: {
+        trackingToken: randomBytes(9).toString('base64url'), // 12 karakter, BR-14
+        customerId,
+        handoverMethod,
+        needsWash: priced.needsWash,
+        needsIron: priced.needsIron,
+        total: priced.total,
+        estimatedDoneAt: addDays(new Date(), ESTIMATE_DAYS),
+        createdById: user.id,
+        items: { create: priced.items },
+      },
+    });
+    await tx.orderLog.create({
+      data: {
+        orderId: order.id,
+        orderRef: order.id,
+        userId: user.id,
+        action: 'DIBUAT',
+        toStatus: order.status,
+        detail: `Total Rp${priced.total}`,
+      },
+    });
+    return loadOrder(tx, order.id, user.role);
+  });
+}
+
+// BR-08: item hanya saat DITERIMA, metode serah sampai sebelum serah terima.
+export async function updateOrder(id, { items, handoverMethod }, user) {
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({ where: { id }, include: { customer: true } });
+    if (!order) throw notFound('Nota tidak ditemukan');
+    if (items && order.status !== 'DITERIMA') {
+      throw conflict('ORDER_LOCKED', 'Isi nota hanya bisa diubah selama status Diterima');
+    }
+    if (handoverMethod && isFinal(order.status)) {
+      throw conflict('ORDER_LOCKED', 'Nota sudah diserahkan, metode serah tidak bisa diubah');
+    }
+    const method = handoverMethod ?? order.handoverMethod;
+    if (method !== order.handoverMethod) assertCanDeliver(order.customer, method);
+
+    const data = { handoverMethod: method };
+    const changes = [];
+    if (method !== order.handoverMethod) changes.push(`metode serah ${order.handoverMethod} → ${method}`);
+
+    let priced;
+    if (items) {
+      priced = await buildItems(tx, items);
+      Object.assign(data, {
+        needsWash: priced.needsWash,
+        needsIron: priced.needsIron,
+        total: priced.total,
+      });
+      changes.push(`item diperbarui, total Rp${order.total} → Rp${priced.total}`);
+    }
+
+    // CAS: gagal jika status berubah sejak dibaca (mis. ada yang menekan Lanjut).
+    const { count } = await tx.order.updateMany({ where: { id, status: order.status }, data });
+    if (count !== 1) throw conflict('STATUS_CHANGED', 'Status nota sudah berubah, muat ulang data');
+
+    if (priced) {
+      await tx.orderItem.deleteMany({ where: { orderId: id } });
+      await tx.orderItem.createMany({ data: priced.items.map((i) => ({ ...i, orderId: id })) });
+    }
+    if (changes.length) {
+      await tx.orderLog.create({
+        data: { orderId: id, orderRef: id, userId: user.id, action: 'DIUBAH', detail: changes.join('; ') },
+      });
+    }
+    return loadOrder(tx, id, user.role);
+  });
+}
+
+// BR-09: hanya DITERIMA, hanya pemilik (dicek di route).
+export async function deleteOrder(id, user) {
+  await prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({ where: { id }, include: { customer: true } });
+    if (!order) throw notFound('Nota tidak ditemukan');
+    if (order.status !== 'DITERIMA') {
+      throw conflict('ORDER_LOCKED', 'Nota hanya bisa dihapus selama status Diterima');
+    }
+    // Log tetap ada setelah nota dihapus: orderId menjadi null, orderRef menyimpan nomornya.
+    await tx.orderLog.create({
+      data: {
+        orderId: id,
+        orderRef: id,
+        userId: user.id,
+        action: 'DIHAPUS',
+        fromStatus: order.status,
+        detail: `${order.customer.name}, total Rp${order.total}`,
+      },
+    });
+    const { count } = await tx.order.deleteMany({ where: { id, status: 'DITERIMA' } });
+    if (count !== 1) throw conflict('STATUS_CHANGED', 'Status nota sudah berubah, muat ulang data');
+  });
+}
+
+// BR-01, BR-02 (docs/04 §5.1).
+export async function advanceOrder(id, fromStatus, user) {
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({ where: { id } });
+    if (!order) throw notFound('Nota tidak ditemukan');
+    if (order.status !== fromStatus) throw conflict('STATUS_CHANGED', 'Status sudah berubah');
+    const to = nextStatus(order);
+    if (!to) throw conflict('INVALID_TRANSITION', 'Nota ini tidak bisa dilanjutkan');
+
+    const { count } = await tx.order.updateMany({
+      where: { id, status: fromStatus },
+      data: { status: to },
+    });
+    if (count !== 1) throw conflict('STATUS_CHANGED', 'Status sudah berubah');
+
+    await tx.orderLog.create({
+      data: { orderId: id, orderRef: id, userId: user.id, action: 'STATUS_MAJU', fromStatus, toStatus: to },
+    });
+    return loadOrder(tx, id, user.role);
+  });
+}
+
+// BR-04, BR-05, BR-06 (docs/04 §5.2). Payment dibuat sebelum update bersyarat:
+// jika update gagal, Payment ikut di-rollback.
+export async function handoverOrder(id, user) {
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({ where: { id }, include: { customer: true } });
+    if (!order) throw notFound('Nota tidak ditemukan');
+    if (order.status !== 'SELESAI') {
+      throw conflict('NOT_READY', 'Cucian belum selesai atau sudah diserahkan');
+    }
+    const to = handoverTarget(order);
+    const payNow = order.customer.paymentType === 'LANGSUNG';
+
+    let paymentId = null;
+    if (payNow) {
+      const payment = await tx.payment.create({
+        data: {
+          customerId: order.customerId,
+          kind: 'SERAH_TERIMA',
+          amount: order.total,
+          receivedById: user.id,
+        },
+      });
+      paymentId = payment.id;
+    }
+
+    const { count } = await tx.order.updateMany({
+      where: { id, status: 'SELESAI' },
+      data: {
+        status: to,
+        handedOverAt: new Date(),
+        ...(payNow && { paymentStatus: 'LUNAS', paymentId }),
+      },
+    });
+    if (count !== 1) throw conflict('NOT_READY', 'Cucian sudah diserahkan');
+
+    await tx.orderLog.create({
+      data: {
+        orderId: id,
+        orderRef: id,
+        userId: user.id,
+        action: 'DISERAHKAN',
+        fromStatus: 'SELESAI',
+        toStatus: to,
+        detail: payNow ? `Lunas Rp${order.total}` : 'Masuk tagihan bulanan',
+      },
+    });
+    return loadOrder(tx, id, user.role);
+  });
 }
 
 export async function listOrders(filters, userRole) {
