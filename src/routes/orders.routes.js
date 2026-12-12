@@ -1,8 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { listOrders } from '../services/order.service.js';
+import {
+  advanceOrder,
+  createOrder,
+  deleteOrder,
+  getOrder,
+  handoverOrder,
+  listOrders,
+  updateOrder,
+} from '../services/order.service.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -33,7 +41,7 @@ const listOrdersQuerySchema = z
     q: emptyToUndefined(z.string().trim().max(100).optional()),
     status: emptyToUndefined(
       z
-        .enum(['DITERIMA', 'DICUCI', 'DISETRIKA', 'SELESAI', 'DIAMBIL', 'DIANTAR'], {
+        .enum(['DITERIMA', 'DICUCI', 'DISETRIKA', 'DIKEMAS', 'SELESAI', 'DIAMBIL', 'DIANTAR'], {
           error: 'Status nota tidak valid',
         })
         .optional(),
@@ -48,7 +56,7 @@ const listOrdersQuerySchema = z
       z.enum(['LANGSUNG', 'BULANAN'], { error: 'Tipe bayar tidak valid' }).optional(),
     ),
     queue: emptyToUndefined(
-      z.enum(['WASH', 'IRON', 'DELIVER', 'PICKUP'], { error: 'Antrean tidak valid' }).optional(),
+      z.enum(['WASH', 'IRON', 'PACK', 'DELIVER', 'PICKUP'], { error: 'Antrean tidak valid' }).optional(),
     ),
     dateFrom: ymdSchema,
     dateTo: ymdSchema,
@@ -81,9 +89,102 @@ const listOrdersQuerySchema = z
     path: ['dateFrom'],
   });
 
+const positiveIntId = z
+  .string()
+  .regex(/^\d+$/, 'ID tidak valid')
+  .transform(Number)
+  .refine((n) => Number.isSafeInteger(n) && n > 0 && n <= 2147483647, 'ID tidak valid');
+
+const idParamsSchema = z.object({ id: positiveIntId });
+
+const handoverMethodSchema = z.enum(['AMBIL', 'ANTAR'], { error: 'Metode serah tidak valid' });
+
+// quantity: Decimal(6,2) di DB → maks 9999.99, dua angka di belakang koma.
+const itemsSchema = z
+  .array(
+    z.object({
+      serviceId: z
+        .number({ error: 'Pilih layanan' })
+        .int('Layanan tidak valid')
+        .positive('Layanan tidak valid'),
+      quantity: z
+        .number({ error: 'Jumlah harus berupa angka' })
+        .positive('Jumlah harus lebih dari 0')
+        .max(9999.99, 'Jumlah terlalu besar')
+        .refine((q) => Math.abs(q * 100 - Math.round(q * 100)) < 1e-6, 'Maksimal dua angka desimal'),
+    }),
+    { error: 'Item nota tidak valid' },
+  )
+  .min(1, 'Tambahkan minimal satu item')
+  .max(20, 'Maksimal 20 item per nota')
+  .refine(
+    (items) => new Set(items.map((i) => i.serviceId)).size === items.length,
+    'Layanan yang sama tidak boleh dipilih dua kali',
+  );
+
+const createOrderSchema = z.object({
+  customerId: z.number({ error: 'Pilih pelanggan' }).int().positive('Pilih pelanggan'),
+  handoverMethod: handoverMethodSchema,
+  items: itemsSchema,
+});
+
+const updateOrderSchema = z
+  .object({
+    handoverMethod: handoverMethodSchema.optional(),
+    items: itemsSchema.optional(),
+  })
+  .refine((b) => b.handoverMethod || b.items, 'Tidak ada perubahan yang dikirim');
+
+const advanceSchema = z.object({
+  fromStatus: z.enum(['DITERIMA', 'DICUCI', 'DISETRIKA', 'DIKEMAS', 'SELESAI', 'DIAMBIL', 'DIANTAR'], {
+    error: 'Status asal wajib dikirim',
+  }),
+  // Kunci bagian (parts[].key). Wajib untuk nota yang punya lebih dari satu bagian.
+  part: z.string().max(100).optional(),
+});
+
 router.get('/', validate({ query: listOrdersQuerySchema }), async (req, res) => {
   const result = await listOrders(req.validQuery, req.user.role);
   res.json(result);
+});
+
+router.post('/', validate({ body: createOrderSchema }), async (req, res) => {
+  const order = await createOrder(req.body, req.user);
+  res.status(201).json(order);
+});
+
+router.get('/:id', validate({ params: idParamsSchema }), async (req, res) => {
+  res.json(await getOrder(req.validParams.id, req.user.role));
+});
+
+router.patch(
+  '/:id',
+  validate({ params: idParamsSchema, body: updateOrderSchema }),
+  async (req, res) => {
+    res.json(await updateOrder(req.validParams.id, req.body, req.user));
+  },
+);
+
+router.delete(
+  '/:id',
+  requireRole('OWNER'),
+  validate({ params: idParamsSchema }),
+  async (req, res) => {
+    await deleteOrder(req.validParams.id, req.user);
+    res.status(204).end();
+  },
+);
+
+router.post(
+  '/:id/advance',
+  validate({ params: idParamsSchema, body: advanceSchema }),
+  async (req, res) => {
+    res.json(await advanceOrder(req.validParams.id, req.body, req.user));
+  },
+);
+
+router.post('/:id/handover', validate({ params: idParamsSchema }), async (req, res) => {
+  res.json(await handoverOrder(req.validParams.id, req.user));
 });
 
 export default router;

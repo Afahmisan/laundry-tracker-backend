@@ -13,6 +13,12 @@ export function startOfMonthWIB(date = new Date()) {
   return new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), 1) - WIB_OFFSET_MS);
 }
 
+// Awal hari (00.00 WIB) dari tanggal "YYYY-MM-DD", digeser offsetDays hari.
+export function startOfYMDWIB(ymd, offsetDays = 0) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + offsetDays) - WIB_OFFSET_MS);
+}
+
 // Periode tagihan "YYYY-MM" menurut WIB.
 export function periodOf(date = new Date()) {
   const wib = new Date(date.getTime() + WIB_OFFSET_MS);

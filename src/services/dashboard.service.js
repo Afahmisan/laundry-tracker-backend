@@ -1,8 +1,9 @@
 import { prisma } from '../lib/prisma.js';
 import { addDays, startOfDayWIB, startOfMonthWIB } from '../lib/time.js';
+import { QUEUE_FILTERS } from './order.service.js';
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-const ALL_STATUSES = ['DITERIMA', 'DICUCI', 'DISETRIKA', 'SELESAI', 'DIAMBIL', 'DIANTAR'];
+const ALL_STATUSES = ['DITERIMA', 'DICUCI', 'DISETRIKA', 'DIKEMAS', 'SELESAI', 'DIAMBIL', 'DIANTAR'];
 const FINAL_STATUSES = ['DIAMBIL', 'DIANTAR'];
 
 function startOfYMDWIB(ymd, offsetDays = 0) {
@@ -56,7 +57,8 @@ export async function getDashboard({ dateFrom, dateTo }, role, now = new Date())
   const todayStart = startOfDayWIB(now);
   const tomorrowStart = addDays(todayStart, 1);
 
-  const [statusGroups, ordersToday, wash, iron, deliver, pickup] = await Promise.all([
+  const queueNames = Object.keys(QUEUE_FILTERS);
+  const [statusGroups, ordersToday, ...queueCounts] = await Promise.all([
     prisma.order.groupBy({
       by: ['status'],
       where: { createdAt: rangeFilter },
@@ -65,17 +67,7 @@ export async function getDashboard({ dateFrom, dateTo }, role, now = new Date())
     prisma.order.count({
       where: { createdAt: { gte: todayStart, lt: tomorrowStart } },
     }),
-    prisma.order.count({ where: { status: 'DITERIMA', needsWash: true } }),
-    prisma.order.count({
-      where: {
-        OR: [
-          { status: 'DICUCI', needsIron: true },
-          { status: 'DITERIMA', needsWash: false },
-        ],
-      },
-    }),
-    prisma.order.count({ where: { status: 'SELESAI', handoverMethod: 'ANTAR' } }),
-    prisma.order.count({ where: { status: 'SELESAI', handoverMethod: 'AMBIL' } }),
+    ...queueNames.map((q) => prisma.order.count({ where: QUEUE_FILTERS[q] })),
   ]);
 
   const ordersByStatus = Object.fromEntries(ALL_STATUSES.map((s) => [s, 0]));
@@ -86,7 +78,7 @@ export async function getDashboard({ dateFrom, dateTo }, role, now = new Date())
   const result = {
     ordersByStatus,
     ordersToday,
-    queues: { WASH: wash, IRON: iron, DELIVER: deliver, PICKUP: pickup },
+    queues: Object.fromEntries(queueNames.map((q, i) => [q, queueCounts[i]])),
   };
 
   if (role === 'OWNER') {

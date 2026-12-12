@@ -53,6 +53,7 @@ const createServiceSchema = z
     price: priceSchema,
     needsWash: z.boolean({ error: 'Penanda perlu cuci wajib diisi' }),
     needsIron: z.boolean({ error: 'Penanda perlu setrika wajib diisi' }),
+    needsPacking: z.boolean({ error: 'Penanda perlu packing tidak valid' }).optional(),
     active: z.boolean({ error: 'Status aktif tidak valid' }).optional(),
   })
   .refine((data) => data.needsWash || data.needsIron, {
@@ -72,6 +73,7 @@ const updateServiceSchema = z
     price: priceSchema.optional(),
     needsWash: z.boolean({ error: 'Penanda perlu cuci tidak valid' }).optional(),
     needsIron: z.boolean({ error: 'Penanda perlu setrika tidak valid' }).optional(),
+    needsPacking: z.boolean({ error: 'Penanda perlu packing tidak valid' }).optional(),
     active: z.boolean({ error: 'Status aktif tidak valid' }).optional(),
   })
   .refine((body) => Object.keys(body).length > 0, {

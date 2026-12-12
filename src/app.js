@@ -9,6 +9,7 @@ import billingRoutes from './routes/billing.routes.js';
 import publicRoutes from './routes/public.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import usersRoutes from './routes/users.routes.js';
+import paymentsRoutes from './routes/payments.routes.js';
 import { errorHandler } from './middleware/error-handler.js';
 
 export const app = express();
@@ -27,6 +28,7 @@ api.use('/customers', customersRoutes);
 api.use('/services', servicesRoutes);
 api.use('/orders', ordersRoutes);
 api.use('/billing', billingRoutes);
+api.use('/payments', paymentsRoutes);
 api.use('/public', publicRoutes);
 api.use('/dashboard', dashboardRoutes);
 api.use('/users', usersRoutes);

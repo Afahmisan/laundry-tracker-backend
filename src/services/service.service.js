@@ -23,7 +23,7 @@ export async function listServices({ active, q }) {
   return { data };
 }
 
-export async function createService({ name, unit, price, needsWash, needsIron, active }) {
+export async function createService({ name, unit, price, needsWash, needsIron, needsPacking, active }) {
   if (!needsWash && !needsIron) throw NO_STAGE_ERROR();
 
   try {
@@ -34,6 +34,7 @@ export async function createService({ name, unit, price, needsWash, needsIron, a
         price,
         needsWash,
         needsIron,
+        ...(needsPacking !== undefined ? { needsPacking } : {}),
         ...(active !== undefined ? { active } : {}),
       },
     });

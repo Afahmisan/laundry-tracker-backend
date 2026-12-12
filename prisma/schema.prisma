@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   url       = env("DATABASE_URL")
   // Neon: the app uses the pooled URL, migrations need the direct (non-pooler) one.
   directUrl = env("DIRECT_URL")
@@ -28,6 +28,7 @@ enum OrderStatus {
   DITERIMA
   DICUCI
   DISETRIKA
+  DIKEMAS
   SELESAI
   DIAMBIL
   DIANTAR
@@ -85,16 +86,17 @@ model Customer {
 }
 
 model Service {
-  id        Int         @id @default(autoincrement())
-  name      String      @unique
-  unit      Unit
-  price     Int // rupiah per unit
-  needsWash Boolean
-  needsIron Boolean
-  active    Boolean     @default(true)
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
-  items     OrderItem[]
+  id           Int         @id @default(autoincrement())
+  name         String      @unique
+  unit         Unit
+  price        Int // rupiah per unit
+  needsWash    Boolean
+  needsIron    Boolean
+  needsPacking Boolean     @default(false) // dikemas tersendiri jika tidak disetrika
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  items        OrderItem[]
 }
 
 model Order {
@@ -107,6 +109,7 @@ model Order {
   handoverMethod  HandoverMethod
   needsWash       Boolean
   needsIron       Boolean
+  needsPacking    Boolean        @default(false)
   total           Int
   estimatedDoneAt DateTime
   handedOverAt    DateTime?
@@ -125,16 +128,21 @@ model Order {
 }
 
 model OrderItem {
-  id          Int     @id @default(autoincrement())
-  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderId     Int
-  service     Service @relation(fields: [serviceId], references: [id])
-  serviceId   Int
-  serviceName String // snapshot
-  unit        Unit // snapshot
-  unitPrice   Int // snapshot, rupiah
-  quantity    Decimal @db.Decimal(6, 2)
-  subtotal    Int
+  id           Int         @id @default(autoincrement())
+  order        Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId      Int
+  service      Service     @relation(fields: [serviceId], references: [id])
+  serviceId    Int
+  serviceName  String // snapshot
+  unit         Unit // snapshot
+  unitPrice    Int // snapshot, rupiah
+  quantity     Decimal     @db.Decimal(6, 2)
+  subtotal     Int
+  // Bagian nota: item dengan rute sama dilanjutkan bersama.
+  status       OrderStatus @default(DITERIMA)
+  needsWash    Boolean     @default(false) // snapshot
+  needsIron    Boolean     @default(false) // snapshot
+  needsPacking Boolean     @default(false) // snapshot
 
   @@unique([orderId, serviceId])
 }

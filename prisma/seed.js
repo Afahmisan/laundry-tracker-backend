@@ -15,8 +15,8 @@ const services = [
   { name: 'Setrika Saja', unit: 'KG', price: 5000, needsWash: false, needsIron: true },
   { name: 'Bedcover', unit: 'PCS', price: 35000, needsWash: true, needsIron: true },
   { name: 'Selimut', unit: 'PCS', price: 20000, needsWash: true, needsIron: true },
-  { name: 'Boneka', unit: 'PCS', price: 15000, needsWash: true, needsIron: false },
-  { name: 'Sepatu', unit: 'PCS', price: 30000, needsWash: true, needsIron: false },
+  { name: 'Boneka', unit: 'PCS', price: 15000, needsWash: true, needsIron: false, needsPacking: true },
+  { name: 'Sepatu', unit: 'PCS', price: 30000, needsWash: true, needsIron: false, needsPacking: true },
   ...Object.entries(karpetBase).flatMap(([size, base]) =>
     Object.entries(kotor).map(([level, factor]) => ({
       name: `Karpet ${size} - Kotor ${level}`,
@@ -24,6 +24,7 @@ const services = [
       price: roundTo5k(base * factor),
       needsWash: true,
       needsIron: false, // [ASUMSI] karpet tidak disetrika
+      needsPacking: true,
     })),
   ),
 ];
