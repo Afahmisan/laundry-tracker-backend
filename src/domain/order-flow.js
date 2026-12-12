@@ -41,3 +41,18 @@ export function flagsFromServices(services) {
     needsIron: services.some((s) => s.needsIron),
   };
 }
+
+// Tindakan yang diizinkan per status dan peran pengguna (docs/03 §1, docs/04 §6.5).
+export function allowedActions({ status }, role) {
+  switch (status) {
+    case 'DITERIMA':
+      return ['ADVANCE', 'EDIT_ITEMS', 'CHANGE_HANDOVER', ...(role === 'OWNER' ? ['DELETE'] : [])];
+    case 'DICUCI':
+    case 'DISETRIKA':
+      return ['ADVANCE', 'CHANGE_HANDOVER'];
+    case 'SELESAI':
+      return ['HANDOVER', 'CHANGE_HANDOVER'];
+    default:
+      return [];
+  }
+}
