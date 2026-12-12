@@ -7,6 +7,8 @@ import {
   isFinal,
   flagsFromServices,
   allowedActions,
+  partsOf,
+  orderStatusOf,
 } from './order-flow.js';
 
 const walk = (flags) => {
@@ -54,7 +56,7 @@ test('nota campuran: penanda = gabungan layanan', () => {
     { needsWash: false, needsIron: true }, // setrika saja
     { needsWash: true, needsIron: false }, // sepatu
   ]);
-  assert.deepEqual(flags, { needsWash: true, needsIron: true });
+  assert.deepEqual(flags, { needsWash: true, needsIron: true, needsPacking: false });
 });
 
 test('allowedActions mengikuti status dan peran pengguna', () => {
@@ -74,4 +76,46 @@ test('allowedActions mengikuti status dan peran pengguna', () => {
   assert.deepEqual(allowedActions({ status: 'SELESAI' }, 'STAFF'), ['HANDOVER', 'CHANGE_HANDOVER']);
   assert.deepEqual(allowedActions({ status: 'DIAMBIL' }, 'OWNER'), []);
   assert.deepEqual(allowedActions({ status: 'DIANTAR' }, 'STAFF'), []);
+});
+
+test('cuci saja yang perlu packing melewati tahap DIKEMAS', () => {
+  assert.deepEqual(walk({ needsWash: true, needsIron: false, needsPacking: true }), [
+    'DITERIMA', 'DICUCI', 'DIKEMAS', 'SELESAI',
+  ]);
+});
+
+test('cucian yang disetrika tidak punya tahap packing sendiri', () => {
+  assert.deepEqual(walk({ needsWash: true, needsIron: true, needsPacking: true }), [
+    'DITERIMA', 'DICUCI', 'DISETRIKA', 'SELESAI',
+  ]);
+});
+
+const item = (id, serviceName, flags, status = 'DITERIMA') => ({ id, serviceName, status, ...flags });
+const SETRIKA = { needsWash: true, needsIron: true, needsPacking: false };
+const KEMAS = { needsWash: true, needsIron: false, needsPacking: true };
+
+test('nota campur dipecah per bagian sesuai rute', () => {
+  const parts = partsOf([
+    item(1, 'Cuci + Setrika', SETRIKA),
+    item(2, 'Sepatu', KEMAS),
+    item(3, 'Boneka', KEMAS),
+  ]);
+  assert.equal(parts.length, 2);
+  assert.deepEqual(parts[0].itemIds, [1]);
+  assert.deepEqual(parts[1].itemIds, [2, 3]);
+  assert.equal(parts[1].label, 'Sepatu, Boneka');
+  assert.deepEqual(parts[1].route, ['DITERIMA', 'DICUCI', 'DIKEMAS', 'SELESAI']);
+  assert.equal(parts[1].nextStatus, 'DICUCI');
+});
+
+test('status nota = bagian paling lambat, SELESAI jika semua selesai', () => {
+  const parts = partsOf([item(1, 'Cuci + Setrika', SETRIKA, 'SELESAI'), item(2, 'Sepatu', KEMAS, 'DICUCI')]);
+  assert.equal(orderStatusOf(parts), 'DICUCI');
+  const done = partsOf([item(1, 'Cuci + Setrika', SETRIKA, 'SELESAI'), item(2, 'Sepatu', KEMAS, 'SELESAI')]);
+  assert.equal(orderStatusOf(done), 'SELESAI');
+});
+
+test('item tidak bisa diubah jika salah satu bagian sudah dikerjakan', () => {
+  const parts = partsOf([item(1, 'Setrika Saja', { needsWash: false, needsIron: true }, 'DISETRIKA'), item(2, 'Sepatu', KEMAS)]);
+  assert.deepEqual(allowedActions({ status: 'DITERIMA', parts }, 'OWNER'), ['ADVANCE', 'CHANGE_HANDOVER']);
 });

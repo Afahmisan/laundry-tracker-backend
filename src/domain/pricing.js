@@ -27,6 +27,8 @@ export function priceItems(items, services) {
       unitPrice: service.price,
       quantity: item.quantity,
       subtotal: Math.round(service.price * item.quantity),
+      // Snapshot rute item: menentukan bagian nota tempat item ini dikerjakan.
+      ...flagsFromServices([service]),
     });
   });
 

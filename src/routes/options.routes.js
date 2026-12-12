@@ -10,6 +10,7 @@ export const LABELS = {
     DITERIMA: 'Menunggu antrean',
     DICUCI: 'Sedang dicuci',
     DISETRIKA: 'Sedang disetrika',
+    DIKEMAS: 'Sedang dikemas',
     SELESAI: 'Selesai',
     DIAMBIL: 'Sudah diambil',
     DIANTAR: 'Sudah diantar',

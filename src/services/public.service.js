@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { notFound } from '../lib/errors.js';
-import { routeOf } from '../domain/order-flow.js';
+import { partsOf, routeOf } from '../domain/order-flow.js';
 
 export function maskCustomerName(name) {
   const parts = String(name ?? '')
@@ -26,6 +26,7 @@ export async function getPublicOrderByToken(token) {
       handoverMethod: true,
       needsWash: true,
       needsIron: true,
+      needsPacking: true,
       total: true,
       estimatedDoneAt: true,
       createdAt: true,
@@ -37,6 +38,10 @@ export async function getPublicOrderByToken(token) {
         select: {
           id: true,
           serviceName: true,
+          status: true,
+          needsWash: true,
+          needsIron: true,
+          needsPacking: true,
           unit: true,
           unitPrice: true,
           quantity: true,
@@ -54,6 +59,8 @@ export async function getPublicOrderByToken(token) {
     id: order.id,
     status: order.status,
     route: routeOf(order),
+    // Progres per bagian (nota campur). Satu bagian = tampilan biasa.
+    parts: partsOf(order.items).map(({ label, route, status }) => ({ label, route, status })),
     paymentStatus: order.paymentStatus,
     handoverMethod: order.handoverMethod,
     total: order.total,

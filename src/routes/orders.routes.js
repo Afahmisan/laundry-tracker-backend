@@ -41,7 +41,7 @@ const listOrdersQuerySchema = z
     q: emptyToUndefined(z.string().trim().max(100).optional()),
     status: emptyToUndefined(
       z
-        .enum(['DITERIMA', 'DICUCI', 'DISETRIKA', 'SELESAI', 'DIAMBIL', 'DIANTAR'], {
+        .enum(['DITERIMA', 'DICUCI', 'DISETRIKA', 'DIKEMAS', 'SELESAI', 'DIAMBIL', 'DIANTAR'], {
           error: 'Status nota tidak valid',
         })
         .optional(),
@@ -56,7 +56,7 @@ const listOrdersQuerySchema = z
       z.enum(['LANGSUNG', 'BULANAN'], { error: 'Tipe bayar tidak valid' }).optional(),
     ),
     queue: emptyToUndefined(
-      z.enum(['WASH', 'IRON', 'DELIVER', 'PICKUP'], { error: 'Antrean tidak valid' }).optional(),
+      z.enum(['WASH', 'IRON', 'PACK', 'DELIVER', 'PICKUP'], { error: 'Antrean tidak valid' }).optional(),
     ),
     dateFrom: ymdSchema,
     dateTo: ymdSchema,
@@ -136,9 +136,11 @@ const updateOrderSchema = z
   .refine((b) => b.handoverMethod || b.items, 'Tidak ada perubahan yang dikirim');
 
 const advanceSchema = z.object({
-  fromStatus: z.enum(['DITERIMA', 'DICUCI', 'DISETRIKA', 'SELESAI', 'DIAMBIL', 'DIANTAR'], {
+  fromStatus: z.enum(['DITERIMA', 'DICUCI', 'DISETRIKA', 'DIKEMAS', 'SELESAI', 'DIAMBIL', 'DIANTAR'], {
     error: 'Status asal wajib dikirim',
   }),
+  // Kunci bagian (parts[].key). Wajib untuk nota yang punya lebih dari satu bagian.
+  part: z.string().max(100).optional(),
 });
 
 router.get('/', validate({ query: listOrdersQuerySchema }), async (req, res) => {
@@ -177,7 +179,7 @@ router.post(
   '/:id/advance',
   validate({ params: idParamsSchema, body: advanceSchema }),
   async (req, res) => {
-    res.json(await advanceOrder(req.validParams.id, req.body.fromStatus, req.user));
+    res.json(await advanceOrder(req.validParams.id, req.body, req.user));
   },
 );
 

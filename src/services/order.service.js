@@ -6,7 +6,8 @@ import {
   allowedActions,
   handoverTarget,
   isFinal,
-  nextStatus,
+  orderStatusOf,
+  partsOf,
   routeOf,
 } from '../domain/order-flow.js';
 import { priceItems } from '../domain/pricing.js';
@@ -37,29 +38,48 @@ function parseOrderIdQuery(q) {
   return Number.isSafeInteger(num) && num > 0 && num <= 2147483647 ? num : null;
 }
 
-const QUEUE_FILTERS = {
-  WASH: { status: 'DITERIMA', needsWash: true },
-  IRON: {
-    OR: [
-      { status: 'DICUCI', needsIron: true },
-      { status: 'DITERIMA', needsWash: false },
-    ],
-  },
+// Antrean kerja dihitung per bagian (item), karena satu nota bisa punya
+// bagian di tahap berbeda. Dipakai juga oleh dashboard.
+const readyFor = (flag) => ({
+  OR: [
+    { status: 'DICUCI', [flag]: true },
+    { status: 'DITERIMA', needsWash: false, [flag]: true },
+  ],
+});
+
+export const QUEUE_FILTERS = {
+  WASH: { items: { some: { status: 'DITERIMA', needsWash: true } } },
+  IRON: { items: { some: readyFor('needsIron') } },
+  PACK: { items: { some: readyFor('needsPacking') } },
   DELIVER: { status: 'SELESAI', handoverMethod: 'ANTAR' },
   PICKUP: { status: 'SELESAI', handoverMethod: 'AMBIL' },
 };
 
 function serializeOrder(order, userRole) {
+  const parts = partsOf(order.items);
   return {
     ...order,
     items: order.items.map((item) => ({
       ...item,
       quantity: Number(item.quantity),
     })),
+    parts,
     route: routeOf(order),
-    nextStatus: nextStatus(order),
-    allowedActions: allowedActions(order, userRole),
+    // Tombol "Lanjut" tunggal hanya untuk nota satu bagian; nota campur memakai parts[].nextStatus.
+    nextStatus: parts.length === 1 ? parts[0].nextStatus : null,
+    allowedActions: allowedActions({ status: order.status, parts }, userRole),
   };
+}
+
+// Kunci baris nota sampai transaksi selesai. Aksi pada bagian berbeda dari nota
+// yang sama jadi berurutan, sehingga status ringkas nota selalu dihitung dari data terbaru.
+async function lockOrder(tx, id) {
+  const rows = await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`;
+  if (!rows.length) throw notFound('Nota tidak ditemukan');
+  return tx.order.findUnique({
+    where: { id },
+    include: { customer: true, items: { orderBy: { id: 'asc' } } },
+  });
 }
 
 // Isi lengkap untuk halaman detail nota.
@@ -124,6 +144,7 @@ export async function createOrder({ customerId, handoverMethod, items }, user) {
         handoverMethod,
         needsWash: priced.needsWash,
         needsIron: priced.needsIron,
+        needsPacking: priced.needsPacking,
         total: priced.total,
         estimatedDoneAt: addDays(new Date(), ESTIMATE_DAYS),
         createdById: user.id,
@@ -144,13 +165,15 @@ export async function createOrder({ customerId, handoverMethod, items }, user) {
   });
 }
 
+// Item dan hapus hanya boleh selama semua bagian masih DITERIMA.
+const isUntouched = (order) => order.items.every((i) => i.status === 'DITERIMA');
+
 // BR-08: item hanya saat DITERIMA, metode serah sampai sebelum serah terima.
 export async function updateOrder(id, { items, handoverMethod }, user) {
   return prisma.$transaction(async (tx) => {
-    const order = await tx.order.findUnique({ where: { id }, include: { customer: true } });
-    if (!order) throw notFound('Nota tidak ditemukan');
-    if (items && order.status !== 'DITERIMA') {
-      throw conflict('ORDER_LOCKED', 'Isi nota hanya bisa diubah selama status Diterima');
+    const order = await lockOrder(tx, id);
+    if (items && !isUntouched(order)) {
+      throw conflict('ORDER_LOCKED', 'Isi nota hanya bisa diubah sebelum mulai dikerjakan');
     }
     if (handoverMethod && isFinal(order.status)) {
       throw conflict('ORDER_LOCKED', 'Nota sudah diserahkan, metode serah tidak bisa diubah');
@@ -168,14 +191,14 @@ export async function updateOrder(id, { items, handoverMethod }, user) {
       Object.assign(data, {
         needsWash: priced.needsWash,
         needsIron: priced.needsIron,
+        needsPacking: priced.needsPacking,
         total: priced.total,
       });
       changes.push(`item diperbarui, total Rp${order.total} → Rp${priced.total}`);
     }
 
-    // CAS: gagal jika status berubah sejak dibaca (mis. ada yang menekan Lanjut).
-    const { count } = await tx.order.updateMany({ where: { id, status: order.status }, data });
-    if (count !== 1) throw conflict('STATUS_CHANGED', 'Status nota sudah berubah, muat ulang data');
+    // Baris nota terkunci (lockOrder), jadi status yang dibaca di atas masih berlaku.
+    await tx.order.update({ where: { id }, data });
 
     if (priced) {
       await tx.orderItem.deleteMany({ where: { orderId: id } });
@@ -193,10 +216,9 @@ export async function updateOrder(id, { items, handoverMethod }, user) {
 // BR-09: hanya DITERIMA, hanya pemilik (dicek di route).
 export async function deleteOrder(id, user) {
   await prisma.$transaction(async (tx) => {
-    const order = await tx.order.findUnique({ where: { id }, include: { customer: true } });
-    if (!order) throw notFound('Nota tidak ditemukan');
-    if (order.status !== 'DITERIMA') {
-      throw conflict('ORDER_LOCKED', 'Nota hanya bisa dihapus selama status Diterima');
+    const order = await lockOrder(tx, id);
+    if (!isUntouched(order)) {
+      throw conflict('ORDER_LOCKED', 'Nota hanya bisa dihapus sebelum mulai dikerjakan');
     }
     // Log tetap ada setelah nota dihapus: orderId menjadi null, orderRef menyimpan nomornya.
     await tx.orderLog.create({
@@ -209,28 +231,47 @@ export async function deleteOrder(id, user) {
         detail: `${order.customer.name}, total Rp${order.total}`,
       },
     });
-    const { count } = await tx.order.deleteMany({ where: { id, status: 'DITERIMA' } });
-    if (count !== 1) throw conflict('STATUS_CHANGED', 'Status nota sudah berubah, muat ulang data');
+    await tx.order.delete({ where: { id } });
   });
 }
 
-// BR-01, BR-02 (docs/04 §5.1).
-export async function advanceOrder(id, fromStatus, user) {
+// BR-01, BR-02 (docs/04 §5.1), per bagian. `part` = kunci bagian dari respons
+// nota (parts[].key); boleh kosong jika nota hanya punya satu bagian.
+export async function advanceOrder(id, { fromStatus, part: partKey }, user) {
   return prisma.$transaction(async (tx) => {
-    const order = await tx.order.findUnique({ where: { id } });
-    if (!order) throw notFound('Nota tidak ditemukan');
-    if (order.status !== fromStatus) throw conflict('STATUS_CHANGED', 'Status sudah berubah');
-    const to = nextStatus(order);
-    if (!to) throw conflict('INVALID_TRANSITION', 'Nota ini tidak bisa dilanjutkan');
+    const order = await lockOrder(tx, id);
+    const parts = partsOf(order.items);
+    const part = partKey ? parts.find((p) => p.key === partKey) : parts.length === 1 ? parts[0] : null;
+    if (!part) {
+      throw badRequest('PART_REQUIRED', 'Pilih bagian nota yang mau dilanjutkan');
+    }
+    // Ketuk ganda / dua HP: status yang dilihat pengguna sudah tidak berlaku.
+    if (part.status !== fromStatus) throw conflict('STATUS_CHANGED', 'Status sudah berubah');
+    const to = part.nextStatus;
+    if (!to) throw conflict('INVALID_TRANSITION', 'Bagian ini tidak bisa dilanjutkan');
 
-    const { count } = await tx.order.updateMany({
-      where: { id, status: fromStatus },
+    const { count } = await tx.orderItem.updateMany({
+      where: { id: { in: part.itemIds }, status: fromStatus },
       data: { status: to },
     });
-    if (count !== 1) throw conflict('STATUS_CHANGED', 'Status sudah berubah');
+    if (count !== part.itemIds.length) throw conflict('STATUS_CHANGED', 'Status sudah berubah');
+
+    const orderFrom = order.status;
+    const orderTo = orderStatusOf(parts.map((p) => (p.key === part.key ? { ...p, status: to } : p)));
+    if (orderTo !== orderFrom) {
+      await tx.order.update({ where: { id }, data: { status: orderTo } });
+    }
 
     await tx.orderLog.create({
-      data: { orderId: id, orderRef: id, userId: user.id, action: 'STATUS_MAJU', fromStatus, toStatus: to },
+      data: {
+        orderId: id,
+        orderRef: id,
+        userId: user.id,
+        action: 'STATUS_MAJU',
+        fromStatus,
+        toStatus: to,
+        ...(parts.length > 1 && { detail: part.label }),
+      },
     });
     return loadOrder(tx, id, user.role);
   });
