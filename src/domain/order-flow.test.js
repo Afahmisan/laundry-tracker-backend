@@ -84,9 +84,9 @@ test('cuci saja yang perlu packing melewati tahap DIKEMAS', () => {
   ]);
 });
 
-test('cucian yang disetrika tidak punya tahap packing sendiri', () => {
+test('cucian yang disetrika lalu dikemas: packing setelah setrika', () => {
   assert.deepEqual(walk({ needsWash: true, needsIron: true, needsPacking: true }), [
-    'DITERIMA', 'DICUCI', 'DISETRIKA', 'SELESAI',
+    'DITERIMA', 'DICUCI', 'DISETRIKA', 'DIKEMAS', 'SELESAI',
   ]);
 });
 

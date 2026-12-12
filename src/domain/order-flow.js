@@ -7,24 +7,17 @@ const FINAL = ['DIAMBIL', 'DIANTAR'];
 
 export const isFinal = (status) => FINAL.includes(status);
 
-// Urutan kemajuan. DISETRIKA dan DIKEMAS setara: keduanya tahap akhir sebelum SELESAI.
-const RANK = { DITERIMA: 0, DICUCI: 1, DISETRIKA: 2, DIKEMAS: 2, SELESAI: 3 };
+// Urutan kemajuan, untuk mencari bagian yang paling lambat.
+const RANK = { DITERIMA: 0, DICUCI: 1, DISETRIKA: 2, DIKEMAS: 3, SELESAI: 4 };
 
-// Tahap akhir sebelum SELESAI. Cucian yang disetrika langsung dikemas saat
-// disetrika, jadi packing hanya jadi tahap sendiri untuk yang tidak disetrika.
-function finishingStep({ needsIron, needsPacking }) {
-  if (needsIron) return 'DISETRIKA';
-  if (needsPacking) return 'DIKEMAS';
-  return null;
-}
-
-// Rute satu bagian (tanpa serah terima).
-export function partRoute(flags) {
-  const finishing = finishingStep(flags);
+// Rute satu bagian (tanpa serah terima). Packing adalah tahap tersendiri setelah
+// cuci/setrika, untuk layanan yang ditandai pemilik (bisa dikerjakan divisi lain).
+export function partRoute({ needsWash, needsIron, needsPacking }) {
   return [
     'DITERIMA',
-    ...(flags.needsWash ? ['DICUCI'] : []),
-    ...(finishing ? [finishing] : []),
+    ...(needsWash ? ['DICUCI'] : []),
+    ...(needsIron ? ['DISETRIKA'] : []),
+    ...(needsPacking ? ['DIKEMAS'] : []),
     'SELESAI',
   ];
 }
@@ -54,12 +47,11 @@ export function routeOf({ needsWash, needsIron, needsPacking, handoverMethod }) 
 }
 
 // Penanda rute nota diturunkan dari layanan di dalamnya.
-// needsPacking = ada bagian yang dikemas tersendiri (tidak disetrika).
 export function flagsFromServices(services) {
   return {
     needsWash: services.some((s) => s.needsWash),
     needsIron: services.some((s) => s.needsIron),
-    needsPacking: services.some((s) => s.needsPacking && !s.needsIron),
+    needsPacking: services.some((s) => s.needsPacking),
   };
 }
 

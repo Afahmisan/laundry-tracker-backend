@@ -40,17 +40,29 @@ function parseOrderIdQuery(q) {
 
 // Antrean kerja dihitung per bagian (item), karena satu nota bisa punya
 // bagian di tahap berbeda. Dipakai juga oleh dashboard.
-const readyFor = (flag) => ({
-  OR: [
-    { status: 'DICUCI', [flag]: true },
-    { status: 'DITERIMA', needsWash: false, [flag]: true },
-  ],
-});
-
+// Item masuk antrean saat tahap sebelumnya di rutenya sudah dicapai.
 export const QUEUE_FILTERS = {
   WASH: { items: { some: { status: 'DITERIMA', needsWash: true } } },
-  IRON: { items: { some: readyFor('needsIron') } },
-  PACK: { items: { some: readyFor('needsPacking') } },
+  IRON: {
+    items: {
+      some: {
+        needsIron: true,
+        OR: [{ status: 'DICUCI' }, { status: 'DITERIMA', needsWash: false }],
+      },
+    },
+  },
+  PACK: {
+    items: {
+      some: {
+        needsPacking: true,
+        OR: [
+          { status: 'DISETRIKA' },
+          { status: 'DICUCI', needsIron: false },
+          { status: 'DITERIMA', needsWash: false, needsIron: false },
+        ],
+      },
+    },
+  },
   DELIVER: { status: 'SELESAI', handoverMethod: 'ANTAR' },
   PICKUP: { status: 'SELESAI', handoverMethod: 'AMBIL' },
 };
