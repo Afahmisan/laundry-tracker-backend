@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { notFound } from '../lib/errors.js';
-import { startOfDayWIB } from '../lib/time.js';
+import { periodOf, startOfDayWIB } from '../lib/time.js';
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 const FINAL_STATUSES = ['DIAMBIL', 'DIANTAR'];
@@ -31,7 +31,92 @@ export function billingPeriodInfo(period, now = new Date()) {
   return { period, start, end, dueDate, isOverdue };
 }
 
+async function listAllPeriodsBilling({ overdue, q, page, pageSize }) {
+  const where = {
+    status: { in: FINAL_STATUSES },
+    paymentStatus: 'BELUM_LUNAS',
+  };
+
+  if (q) {
+    const phoneOrs = phoneSearchTerms(q).map((term) => ({ phone: { contains: term } }));
+    where.customer = {
+      OR: [{ name: { contains: q, mode: 'insensitive' } }, ...phoneOrs],
+    };
+  }
+
+  const orders = await prisma.order.findMany({
+    where,
+    select: { customerId: true, total: true, createdAt: true },
+  });
+
+  const periodCache = new Map();
+  const getInfo = (p) => {
+    if (!periodCache.has(p)) periodCache.set(p, billingPeriodInfo(p));
+    return periodCache.get(p);
+  };
+
+  const buckets = new Map();
+  for (const o of orders) {
+    const rowPeriod = periodOf(o.createdAt);
+    const key = `${o.customerId}|${rowPeriod}`;
+    if (!buckets.has(key)) {
+      buckets.set(key, { customerId: o.customerId, period: rowPeriod, orderCount: 0, amount: 0 });
+    }
+    const bucket = buckets.get(key);
+    bucket.orderCount += 1;
+    bucket.amount += o.total;
+  }
+
+  const rows = [...buckets.values()]
+    .map((b) => {
+      const info = getInfo(b.period);
+      return { ...b, dueDate: info.dueDate, isOverdue: info.isOverdue };
+    })
+    .filter((r) => overdue === undefined || r.isOverdue === overdue)
+    .sort(
+      (a, b) =>
+        Number(b.isOverdue) - Number(a.isOverdue) ||
+        a.period.localeCompare(b.period) ||
+        b.amount - a.amount ||
+        a.customerId - b.customerId,
+    );
+
+  const totalItems = rows.length;
+  const startIdx = (page - 1) * pageSize;
+  const pageRows = rows.slice(startIdx, startIdx + pageSize);
+
+  const customerIds = [...new Set(pageRows.map((r) => r.customerId))];
+  const customers = customerIds.length
+    ? await prisma.customer.findMany({
+        where: { id: { in: customerIds } },
+        select: { id: true, name: true, phone: true, address: true, paymentType: true },
+      })
+    : [];
+  const customerMap = new Map(customers.map((c) => [c.id, c]));
+
+  return {
+    data: pageRows.map((r) => ({
+      customer: customerMap.get(r.customerId) ?? { id: r.customerId },
+      period: r.period,
+      orderCount: r.orderCount,
+      amount: r.amount,
+      dueDate: r.dueDate,
+      isOverdue: r.isOverdue,
+    })),
+    pagination: {
+      page,
+      pageSize,
+      totalItems,
+      totalPages: Math.ceil(totalItems / pageSize),
+    },
+  };
+}
+
 export async function listBilling({ period, overdue, q, page, pageSize }) {
+  if (period === 'ALL') {
+    return listAllPeriodsBilling({ overdue, q, page, pageSize });
+  }
+
   const info = billingPeriodInfo(period);
 
   if (overdue !== undefined && overdue !== info.isOverdue) {

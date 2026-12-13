@@ -28,8 +28,20 @@ const periodSchema = emptyToUndefined(
     .optional(),
 ).transform((v) => v ?? periodOf());
 
+const listPeriodSchema = emptyToUndefined(
+  z
+    .string()
+    .trim()
+    .refine(
+      (v) => v.toUpperCase() === 'ALL' || /^\d{4}-(0[1-9]|1[0-2])$/.test(v),
+      'Format periode harus YYYY-MM atau ALL',
+    )
+    .transform((v) => (v.toUpperCase() === 'ALL' ? 'ALL' : v))
+    .optional(),
+).transform((v) => v ?? periodOf());
+
 const listBillingQuerySchema = z.object({
-  period: periodSchema,
+  period: listPeriodSchema,
   overdue: emptyToUndefined(
     z
       .enum(['true', 'false'], { error: 'Filter lewat tempo harus true atau false' })
