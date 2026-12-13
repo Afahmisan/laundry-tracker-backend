@@ -63,6 +63,17 @@ export const QUEUE_FILTERS = {
       },
     },
   },
+  FINISH: {
+    items: {
+      some: {
+        OR: [
+          { status: 'DIKEMAS' },
+          { status: 'DISETRIKA', needsPacking: false },
+          { status: 'DICUCI', needsIron: false, needsPacking: false },
+        ],
+      },
+    },
+  },
   DELIVER: { status: 'SELESAI', handoverMethod: 'ANTAR' },
   PICKUP: { status: 'SELESAI', handoverMethod: 'AMBIL' },
 };

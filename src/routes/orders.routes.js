@@ -56,7 +56,7 @@ const listOrdersQuerySchema = z
       z.enum(['LANGSUNG', 'BULANAN'], { error: 'Tipe bayar tidak valid' }).optional(),
     ),
     queue: emptyToUndefined(
-      z.enum(['WASH', 'IRON', 'PACK', 'DELIVER', 'PICKUP'], { error: 'Antrean tidak valid' }).optional(),
+      z.enum(['WASH', 'IRON', 'PACK', 'FINISH', 'DELIVER', 'PICKUP'], { error: 'Antrean tidak valid' }).optional(),
     ),
     dateFrom: ymdSchema,
     dateTo: ymdSchema,
